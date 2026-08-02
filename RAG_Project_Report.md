@@ -3,7 +3,7 @@
 **Course / Institution:** Quest Innovative Solutions  
 **Assignment:** URL-Based Retrieval-Augmented Generation (RAG) System  
 **Author:** Anandhu Jayan  
-**Submission Date:** June 2026  
+**Submission Date:** 03 June 2026  
 **GitHub Repository:** https://github.com/Anandhu-Jayan0234/url-rag-system  
 **Live Deployment URL:** https://url-rag-system-q4g9ywpnu49rjgvzxaij9t.streamlit.app/  
 
@@ -126,4 +126,4 @@ The system was evaluated across three distinct public web domains to assess retr
 - **Student Name:** Anandhu Jayan
 - **GitHub Repository:** [https://github.com/Anandhu-Jayan0234/url-rag-system](https://github.com/Anandhu-Jayan0234/url-rag-system)
 - **Live Deployment Link:** [https://url-rag-system-q4g9ywpnu49rjgvzxaij9t.streamlit.app/](https://url-rag-system-q4g9ywpnu49rjgvzxaij9t.streamlit.app/)
-- **Email Target:** `m.saneen@qisacademy.in`
+
