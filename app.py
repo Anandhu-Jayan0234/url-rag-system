@@ -57,11 +57,19 @@ def fetch_and_clean_url(url: str, timeout: int = 15) -> str:
         if getattr(tag, "decomposed", False):
             continue
         attrs = tag.attrs or {}
-        classes_and_id = " ".join(attrs.get("class", []) + [attrs.get("id", "") or ""])
+        # Ensure class attribute is a list before joining
+        raw_classes = attrs.get("class", [])
+        class_list = raw_classes if isinstance(raw_classes, list) else [str(raw_classes)]
+        raw_id = attrs.get("id", "") or ""
+        classes_and_id = " ".join(class_list + [str(raw_id)])
+        
         if classes_and_id and BOILERPLATE_HINTS.search(classes_and_id):
             tag.decompose()
             
     main = soup.find("article") or soup.find("main") or soup.body or soup
+    if main is None:
+        main = soup
+        
     text = main.get_text(separator="\n")
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     cleaned = "\n".join(lines)
@@ -90,20 +98,26 @@ if st.button("Ingest & Process URL"):
         with st.spinner("Fetching, cleaning, and indexing URL content..."):
             try:
                 raw_text = fetch_and_clean_url(url_input.strip())
-                text_splitter = RecursiveCharacterTextSplitter(
-                    chunk_size=CHUNK_SIZE,
-                    chunk_overlap=CHUNK_OVERLAP,
-                    separators=["\n\n", "\n", ". ", " ", ""]
-                )
-                docs = text_splitter.create_documents([raw_text], metadatas=[{"source": url_input.strip()}])
-                
-                if st.session_state.vector_store is None:
-                    st.session_state.vector_store = FAISS.from_documents(docs, embeddings)
+                if not raw_text.strip():
+                    st.error("No readable text content could be extracted from this URL.")
                 else:
-                    st.session_state.vector_store.add_documents(docs)
+                    text_splitter = RecursiveCharacterTextSplitter(
+                        chunk_size=CHUNK_SIZE,
+                        chunk_overlap=CHUNK_OVERLAP,
+                        separators=["\n\n", "\n", ". ", " ", ""]
+                    )
+                    docs = text_splitter.create_documents([raw_text], metadatas=[{"source": url_input.strip()}])
                     
-                st.session_state.ingested_urls.append(url_input.strip())
-                st.success(f"Successfully ingested URL! Extracted {len(raw_text)} chars into {len(docs)} chunks.")
+                    if not docs:
+                        st.error("Text splitting produced 0 chunks. Try reducing the chunk size.")
+                    else:
+                        if st.session_state.vector_store is None:
+                            st.session_state.vector_store = FAISS.from_documents(docs, embeddings)
+                        else:
+                            st.session_state.vector_store.add_documents(docs)
+                            
+                        st.session_state.ingested_urls.append(url_input.strip())
+                        st.success(f"Successfully ingested URL! Extracted {len(raw_text)} chars into {len(docs)} chunks.")
             except Exception as e:
                 st.error(f"Error ingesting URL: {e}")
 
