@@ -56,8 +56,7 @@ Submission Instructions
 Submit your project before 
 Email Submission  
 Send all deliverables to :
-Monday, 03 June 2026, 12:00 PM
-m.saneen@qisacademy.in
+
 Email Subject Format 
 RAG Assignment Submission – [Student Name] – [BATCH] 
 Attachments / Links Required 
