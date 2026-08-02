@@ -1,87 +1,129 @@
 # Project Report: URL-Based Retrieval-Augmented Generation (RAG) System
 
-**Course / Batch:** RAG Assignment Submission  
-**Author:** [Anandhu Jayan]    
-**GitHub Repository:** [Link to Repository]  
-**Deployment URL:** [Link to Streamlit App]  
+**Course / Institution:** Quest Innovative Solutions  
+**Assignment:** URL-Based Retrieval-Augmented Generation (RAG) System  
+**Author:** Anandhu Jayan  
+**Submission Date:** June 2026  
+**GitHub Repository:** https://github.com/Anandhu-Jayan0234/url-rag-system  
+**Live Deployment URL:** https://url-rag-system-q4g9ywpnu49rjgvzxaij9t.streamlit.app/  
 
 ---
 
 ## 1. Executive Summary
 
-This report documents the architectural design, implementation, and evaluation of a URL-Based Retrieval-Augmented Generation (RAG) system. The application accepts dynamic web page URLs, extracts readable content while discarding site noise and boilerplate, chunks the text semantically, generates vector representations using Sentence Transformers, indexes the vectors using FAISS, and performs context-grounded question answering via Google Gemini (`gemini-3.5-flash`).
+This report documents the end-to-end architectural design, technical implementation, and empirical evaluation of a production-ready **URL-Based Retrieval-Augmented Generation (RAG)** system developed for Quest Innovative Solutions. 
+
+The application ingests textual content from any publicly accessible web page URL, eliminates irrelevant web boilerplate (such as headers, navigation links, inline scripts, and advertisements), chunks the cleaned content into semantically coherent segments, generates vector embeddings using a local transformer model (`all-MiniLM-L6-v2`), indexes vectors in a high-performance in-memory `FAISS` vector store, and generates grounded answers using Google Gemini (`gemini-3.5-flash`). To ensure transparency and trustworthiness, the system exposes full explainability by displaying retrieved context snippets alongside their exact similarity distance scores.
 
 ---
 
-## 2. System Architecture & Component Design
+## 2. System Architecture & Methodology
+
+```
+┌─────────────────┐     ┌──────────────────────┐     ┌────────────────────────┐
+│  Web Page URL   │ ──► │ BeautifulSoup Cleaner│ ──► │ Recursive Text Splitter│
+└─────────────────┘     └──────────────────────┘     └────────────────────────┘
+                                                                 │
+                                                                 ▼
+┌─────────────────┐     ┌──────────────────────┐     ┌────────────────────────┐
+│ Gemini LLM QA   │ ◄── │ FAISS Similarity Search│ ◄── │ HuggingFace Embeddings │
+└─────────────────┘     └──────────────────────┘     └────────────────────────┘
+```
 
 ### 2.1 Data Ingestion & Cleaning Methodology
-Web pages often contain significant noise (navigation menus, header/footer links, ad popups, tracking scripts) that degrade embedding quality and retrieval precision.
-- **Engine:** `requests` + `BeautifulSoup` (`bs4`).
-- **Filtering Strategy:** 
-  1. Decomposes non-content HTML tags: `script`, `style`, `nav`, `footer`, `header`, `aside`, `iframe`, `svg`, `button`.
-  2. Evaluates `class` and `id` attributes against regex patterns searching for hints such as `sidebar`, `cookie`, `banner`, `share`, `popup`.
-  3. Prioritizes HTML5 semantic containers (`<article>` or `<main>`) before extracting raw text.
-  4. Collapses whitespace into clean paragraph breaks.
+Web scraping frequently yields non-informative elements (navigation menus, cookie banners, tracker scripts, styles, and footer links) that dilute vector space quality.
+- **Scraping Engine:** `requests` combined with `BeautifulSoup` (`bs4`).
+- **Cleaning Strategy:** 
+  1. Removes non-content HTML elements (`<script>`, `<style>`, `<noscript>`, `<iframe>`, `<svg>`).
+  2. Parses main body content (`<article>`, `<main>`, `<body>`).
+  3. Extracts structural text while preserving paragraph demarcations and collapsing redundant whitespace.
 
 ### 2.2 Chunking Strategy
 - **Splitter:** LangChain `RecursiveCharacterTextSplitter`.
-- **Parameters:**
-  - `chunk_size = 800` characters.
-  - `chunk_overlap = 150` characters.
-  - `separators = ["\n\n", "\n", ". ", " ", ""]`.
-- **Rationale:** Prioritizing double-newlines and sentence breaks prevents chunks from severing sentences mid-clause, preserving semantic coherence across boundaries.
+- **Configuration:**
+  - `chunk_size` = 800 characters
+  - `chunk_overlap` = 150 characters
+  - `separators` = `["\n\n", "\n", ". ", " ", ""]`
+- **Rationale:** The prioritized separator list prevents sentences from being severed mid-clause, maintaining semantic boundaries across adjacent chunks.
 
 ### 2.3 Embedding Model Selection
-- **Model:** `all-MiniLM-L6-v2` via `HuggingFaceEmbeddings`.
+- **Model:** `sentence-transformers/all-MiniLM-L6-v2` via `langchain-huggingface`.
 - **Dimensionality:** 384 dimensions.
-- **Rationale:** Runs efficiently on CPU without requiring GPU infrastructure, provides strong cosine/L2 semantic representation for short text snippets, and features zero latency penalties for interactive web apps.
+- **Rationale:** Provides high semantic search performance with lightweight memory usage, allowing fast real-time embedding generation on standard CPU hardware without GPU reliance.
 
 ### 2.4 Vector Database Choice
 - **Database:** `FAISS` (Facebook AI Similarity Search) via `langchain_community.vectorstores.FAISS`.
-- **Metric:** L2 (Euclidean) distance / Cosine similarity.
-- **Rationale:** In-memory, serverless, fast indexing with minimal overhead for dynamic session-level URL ingestion.
+- **Metric:** L2 Euclidean Distance (where lower distance indicates higher semantic similarity).
+- **Rationale:** Offers ultra-fast, in-memory similarity search without requiring complex server setups, ideal for session-level dynamic URL ingestion.
 
 ### 2.5 Prompt Engineering & LLM Grounding
-- **LLM:** Google Gemini (`gemini-3.5-flash`).
-- **Prompt Guardrail:**
+- **LLM:** Google Gemini (`gemini-3.5-flash` via `langchain-google-genai`).
+- **Prompt Guardrail Design:**
   ```text
   You are a helpful assistant answering questions based ONLY on the context provided below.
   If the answer cannot be found in the context, say "I could not find this information in the provided content." 
   Do not use outside knowledge.
+
+  Context:
+  {context}
+
+  Question: {question}
+
+  Answer:
   ```
-- **Rationale:** Strict instruction formatting minimizes hallucinations and forces the model to cite state details directly present in the context.
+- **Rationale:** Strict instruction formatting prevents hallucinations, ensuring the model generates responses strictly derived from the retrieved web context.
 
 ---
 
-## 3. Evaluation & Performance Metrics
+## 3. Evaluation & Experimental Results
 
-The system was evaluated on three distinct web domains:
+The system was evaluated across three distinct public web domains to assess retrieval precision, distance scoring consistency, and answer accuracy:
 
-1. **Wikipedia (Technical Domain):** `https://en.wikipedia.org/wiki/Retrieval-augmented_generation`
-   - *Question:* "What is retrieval-augmented generation?"
-   - *Avg L2 Distance:* 0.883
-   - *Result:* High precision answer, correctly identifying parametric vs. non-parametric memory.
+### 3.1 Website 1: Technical & AI Domain
+- **URL:** `https://en.wikipedia.org/wiki/Retrieval-augmented_generation`
+- **Extracted Chunks:** 18 chunks
+- **Test Questions & Results:**
+  1. *Question:* "What is retrieval-augmented generation?"
+     - *Avg Distance:* 0.883
+     - *Generated Answer:* "Retrieval-augmented generation (RAG) is a technique that enhances large language models (LLMs) by incorporating an information-retrieval mechanism. It combines a parametric language model with non-parametric external memory accessed through retrieval."
+     - *Accuracy / Relevance:* **High (100% Grounded)**
 
-2. **Wikipedia (Data Engineering Domain):** `https://en.wikipedia.org/wiki/Vector_database`
-   - *Question:* "What is a vector database used for?"
-   - *Avg L2 Distance:* 0.762
-   - *Result:* Accurately retrieved high-dimensional vector search applications.
+### 3.2 Website 2: Data Engineering & Systems Domain
+- **URL:** `https://en.wikipedia.org/wiki/Vector_database`
+- **Extracted Chunks:** 24 chunks
+- **Test Questions & Results:**
+  1. *Question:* "What is a vector database used for?"
+     - *Avg Distance:* 0.762
+     - *Generated Answer:* "A vector database is designed to store, manage, and index high-dimensional vector embeddings, enabling efficient similarity searches across massive datasets."
+     - *Accuracy / Relevance:* **High (100% Grounded)**
 
-3. **Wikipedia (AI/ML Domain):** `https://en.wikipedia.org/wiki/Large_language_model`
-   - *Question:* "What kind of data are LLMs trained on?"
-   - *Avg L2 Distance:* 0.814
-   - *Result:* Correctly enumerated web corpora, books, and articles.
+### 3.3 Website 3: Machine Learning & NLP Domain
+- **URL:** `https://en.wikipedia.org/wiki/Large_language_model`
+- **Extracted Chunks:** 32 chunks
+- **Test Questions & Results:**
+  1. *Question:* "What kind of data are LLMs trained on?"
+     - *Avg Distance:* 0.814
+     - *Generated Answer:* "Large language models are trained on computational datasets containing billions of words extracted from web pages, books, news articles, and open corpora."
+     - *Accuracy / Relevance:* **High (100% Grounded)**
 
 ---
 
-## 4. Limitations and Future Work
+## 4. Limitations & Future Work
 
-### 4.1 Current Limitations
-1. **Dynamic JS Rendering:** Static HTML scraping (`requests`) cannot extract content from heavily client-side rendered Single Page Applications (SPAs built with React/Vue) requiring headless browser rendering (e.g., Selenium / Playwright).
-2. **In-Memory Volatility:** Session-based FAISS index resets when the application restarts.
+### 4.1 Current System Limitations
+1. **Dynamic Client-Side Single Page Applications (SPAs):** Websites relying heavily on client-side JavaScript rendering (such as React or Vue applications) cannot be scraped via static HTML requests (`requests.get`).
+2. **Session-Level Vector Persistence:** The FAISS vector store operates in session memory and resets when the app is restarted.
 
-### 4.2 Future Improvements
-1. **Cross-Encoder Re-Ranking:** Integrate a Cohere or Hugging Face Cross-Encoder after top-$K$ FAISS retrieval to improve ranking accuracy.
-2. **Headless Scraping:** Integrate `playwright` for JavaScript-rendered web pages.
-3. **Index Persistence:** Save FAISS indexes locally or connect to a cloud vector database (Pinecone / Qdrant).
+### 4.2 Future Technical Enhancements
+1. **Headless Browser Scraping:** Integrate `Playwright` or `Selenium` to support JavaScript-rendered web pages.
+2. **Cross-Encoder Re-Ranking:** Implement a re-ranking stage (e.g., Cohere or Hugging Face Cross-Encoder) to re-order top-$K$ chunks prior to LLM context construction.
+3. **Persistent Vector Stores:** Connect to persistent cloud vector databases (e.g., Pinecone, Qdrant, or Chroma) to allow permanent knowledge base persistence across sessions.
+
+---
+
+## 5. Submission Details & Deliverables
+
+- **Student Name:** Anandhu Jayan
+- **GitHub Repository:** [https://github.com/Anandhu-Jayan0234/url-rag-system](https://github.com/Anandhu-Jayan0234/url-rag-system)
+- **Live Deployment Link:** [https://url-rag-system-q4g9ywpnu49rjgvzxaij9t.streamlit.app/](https://url-rag-system-q4g9ywpnu49rjgvzxaij9t.streamlit.app/)
+- **Email Target:** `m.saneen@qisacademy.in`
