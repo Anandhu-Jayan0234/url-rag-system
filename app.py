@@ -41,8 +41,7 @@ HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                   "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 }
-BOILERPLATE_TAGS = ["script", "style", "noscript", "nav", "footer", "header", "aside", "form", "iframe", "svg", "button", "input"]
-BOILERPLATE_HINTS = re.compile(r"nav|menu|sidebar|footer|header|advert|ads|banner|cookie|popup|subscribe|social|share|breadcrumb", re.IGNORECASE)
+BOILERPLATE_TAGS = ["script", "style", "noscript", "iframe", "svg"]
 
 @st.cache_data(show_spinner=False)
 def fetch_and_clean_url(url: str, timeout: int = 15) -> str:
@@ -50,26 +49,11 @@ def fetch_and_clean_url(url: str, timeout: int = 15) -> str:
     resp.raise_for_status()
     soup = BeautifulSoup(resp.text, "html.parser")
     
+    # Remove script and style tags
     for tag in soup(BOILERPLATE_TAGS):
         tag.decompose()
         
-    for tag in soup.find_all(True):
-        if getattr(tag, "decomposed", False):
-            continue
-        attrs = tag.attrs or {}
-        # Ensure class attribute is a list before joining
-        raw_classes = attrs.get("class", [])
-        class_list = raw_classes if isinstance(raw_classes, list) else [str(raw_classes)]
-        raw_id = attrs.get("id", "") or ""
-        classes_and_id = " ".join(class_list + [str(raw_id)])
-        
-        if classes_and_id and BOILERPLATE_HINTS.search(classes_and_id):
-            tag.decompose()
-            
     main = soup.find("article") or soup.find("main") or soup.body or soup
-    if main is None:
-        main = soup
-        
     text = main.get_text(separator="\n")
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     cleaned = "\n".join(lines)
@@ -99,7 +83,7 @@ if st.button("Ingest & Process URL"):
             try:
                 raw_text = fetch_and_clean_url(url_input.strip())
                 if not raw_text.strip():
-                    st.error("No readable text content could be extracted from this URL.")
+                    st.error("No readable text content could be extracted from this URL. (Note: Single Page Applications that rely on JavaScript rendering cannot be scraped via static HTML). Try Wikipedia, documentation, or news article URLs.")
                 else:
                     text_splitter = RecursiveCharacterTextSplitter(
                         chunk_size=CHUNK_SIZE,
